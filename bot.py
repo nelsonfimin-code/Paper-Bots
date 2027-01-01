@@ -12,6 +12,7 @@ Usage:
     python bot.py live        # run once: fetch live prices, trade on paper (schedule every hour)
     python bot.py backtest    # test on simulated prices (works offline)
     python bot.py historical  # backtest on recent closed Binance candles
+    python bot.py doctor      # read-only market and storage diagnostics
     python bot.py report      # rebuild dashboard.html from saved state
 
 Only uses the Python standard library.
@@ -346,6 +347,48 @@ table{{width:100%;font-size:12px;border-collapse:collapse}} td{{padding:4px 2px;
         f.write(html)
 
 
+
+def run_doctor():
+    """Read-only diagnostic: checks storage, current data coverage and saved state."""
+    print("PAPER-BOTS DIAGNOSTICS — read-only; no trades or orders")
+    storage_ok = False
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=DATA_DIR,
+                                         prefix=".doctor-", delete=True) as probe:
+            probe.write("ok")
+        storage_ok = True
+        print(f"Storage: writable ({DATA_DIR})")
+    except OSError as exc:
+        print(f"Storage: NOT WRITABLE ({exc})")
+
+    data = {}
+    for symbol in COINS:
+        closes = fetch_closes(symbol)
+        if valid_closes(closes) and len(closes) >= SLOW + 2:
+            data[symbol] = closes
+            print(f"{symbol}: OK ({len(closes)} fresh closed prices)")
+        else:
+            print(f"{symbol}: unavailable, stale, or insufficient history")
+
+    state_ok = False
+    missing_positions = set()
+    try:
+        rate = fetch_ngn_rate()
+        state = load_state(rate)
+        state_ok = True
+        missing_positions = set(state["positions"]) - set(data)
+        print(f"Portfolio state: valid ({len(state['positions'])} open positions)")
+        if missing_positions:
+            print("Open positions without fresh prices: " + ", ".join(sorted(missing_positions)))
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f"Portfolio state: INVALID ({exc})")
+
+    ready = storage_ok and len(data) >= MIN_MARKETS and state_ok and not missing_positions
+    print(f"Usable markets: {len(data)}/{len(COINS)} (minimum {MIN_MARKETS})")
+    print("Paper cycle: READY" if ready else "Paper cycle: BLOCKED — resolve the checks above")
+    return ready
+
 # ---------------- MODES ----------------
 def run_live():
     rate = fetch_ngn_rate()
@@ -429,25 +472,32 @@ def summary(s):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "live"
-    if mode == "live":
-        run_live()
-    elif mode == "backtest":
-        for name, persist in (("STREAKY prices (flattering, proves nothing)", 0.97),
-                              ("PURE RANDOM prices (fair 'no edge' test)", 0.0)):
-            results = []
-            for seed in range(1, 21):
-                s = run_backtest(seed, persist=persist)
-                results.append(summary(s) + (s["halted"],))
-            ends = [r[0] for r in results]
-            worst = max(r[2] for r in results)
-            print(f"{name}: avg end ₦{sum(ends)/len(ends):,.0f} | profitable {sum(e>START_NGN for e in ends)}/20 "
-                  f"| worst dip {worst*100:.1f}% | avg trades {sum(r[1] for r in results)/20:.0f}")
-        s = run_backtest(1, persist=0.0)
-        make_dashboard(s, "SIMULATED demo on random prices (not real data)")
-    elif mode == "historical":
-        run_historical_backtest()
-    elif mode == "report":
-        s = load_state(NGN_PER_USDT)
-        make_dashboard(s, "live paper trading")
-    else:
-        print(__doc__)
+    try:
+        if mode == "live":
+            run_live()
+        elif mode == "backtest":
+            for name, persist in (("STREAKY prices (flattering, proves nothing)", 0.97),
+                                  ("PURE RANDOM prices (fair 'no edge' test)", 0.0)):
+                results = []
+                for seed in range(1, 21):
+                    s = run_backtest(seed, persist=persist)
+                    results.append(summary(s) + (s["halted"],))
+                ends = [r[0] for r in results]
+                worst = max(r[2] for r in results)
+                print(f"{name}: avg end ₦{sum(ends)/len(ends):,.0f} | profitable {sum(e>START_NGN for e in ends)}/20 "
+                      f"| worst dip {worst*100:.1f}% | avg trades {sum(r[1] for r in results)/20:.0f}")
+            s = run_backtest(1, persist=0.0)
+            make_dashboard(s, "SIMULATED demo on random prices (not real data)")
+        elif mode == "historical":
+            run_historical_backtest()
+        elif mode == "doctor":
+            if not run_doctor():
+                sys.exit(2)
+        elif mode == "report":
+            s = load_state(NGN_PER_USDT)
+            make_dashboard(s, "live paper trading")
+        else:
+            print(__doc__)
+    except (RuntimeError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
