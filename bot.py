@@ -121,6 +121,9 @@ def signal(closes):
 
 
 def new_state(rate):
+    if not math.isfinite(float(rate)) or float(rate) <= 0:
+        raise ValueError("exchange rate must be finite and positive")
+    rate = float(rate)
     usdt = START_NGN / rate
     return {"rate": rate, "start_usdt": usdt, "cash": usdt, "positions": {},
             "trades": [], "equity_history": [], "day": today(), "day_start_equity": usdt,
