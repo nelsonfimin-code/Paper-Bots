@@ -199,7 +199,7 @@ class ReliabilityTests(unittest.TestCase):
     def test_yahoo_fallback_parses_only_closed_hourly_candles(self):
         now = 10_000_000
         payload = {"chart": {"result": [{
-            "timestamp": [now - 7200, now - 3600],
+            "timestamp": [now - 7200, now - 1800],
             "indicators": {"quote": [{"close": [100.0, 200.0]}]}
         }]}}
         with patch.object(bot.time, "time", return_value=now), \\
