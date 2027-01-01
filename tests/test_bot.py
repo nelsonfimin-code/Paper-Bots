@@ -93,6 +93,28 @@ class PortfolioTests(unittest.TestCase):
         self.assertAlmostEqual(state["cash"], 80.0)
 
 
+
+    def test_step_refuses_to_value_an_open_position_without_price(self):
+        state = bot.new_state(1000)
+        state["positions"]["BTCUSDT"] = {
+            "entry": 100.0, "qty": 0.2, "cost": 20.0, "time": "2027-01-01 00:00:00"
+        }
+        with self.assertRaisesRegex(ValueError, "missing current prices for open positions"):
+            bot.step(state, "2027-01-01 01:00:00", {"ETHUSDT": [100.0] * 30})
+
+    def test_live_run_skips_if_an_open_position_has_no_fresh_price(self):
+        state = bot.new_state(1500.0)
+        state["positions"]["BTCUSDT"] = {
+            "entry": 100.0, "qty": 0.2, "cost": 20.0, "time": "2027-01-01 00:00:00"
+        }
+        with patch.object(bot, "fetch_ngn_rate", return_value=1500.0), \
+             patch.object(bot, "load_state", return_value=state), \
+             patch.object(bot, "fetch_closes", side_effect=[None, [100.0] * 30, [100.0] * 30, [100.0] * 30, [100.0] * 30]), \
+             patch.object(bot, "step") as step:
+            bot.run_live()
+        step.assert_not_called()
+
+
 class ReliabilityTests(unittest.TestCase):
 
 
