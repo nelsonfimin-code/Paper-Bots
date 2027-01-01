@@ -476,7 +476,7 @@ def run_live():
     save_state(s)
     make_dashboard(s, "live paper trading")
     e = s["equity_history"][-1]
-    print(f"[{ts}] wallet ≈ ₦{e['ngn']:,.0f} | open: {list(s['positions'])} | halted: {s['halted']}")
+    print(f"[{ts}] wallet ≈ ₦{e['ngn']:,.0f} | usable markets: {len(data)}/{len(COINS)} | open: {list(s['positions'])} | halted: {s['halted']}")
 
 
 def synthetic_series(n, seed, drift=0.0, vol=0.012, persist=0.97):
