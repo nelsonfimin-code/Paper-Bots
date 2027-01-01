@@ -46,7 +46,7 @@ Run the offline simulated backtest (generated data, no internet required):
 python3 bot.py backtest
 ```
 
-Run a historical backtest on up to 1,000 recent, closed hourly Binance candles per market:
+Run a historical backtest on recent, closed hourly candles (Binance first, then public fallbacks):
 
 ```bash
 python3 bot.py historical
@@ -96,7 +96,7 @@ Review the code and data-provider terms before relying on any output. Public end
 ## Data and limitations
 
 - Market data is fetched from public endpoints; no API credentials are configured.
-- `backtest` uses generated/simulated price inputs; it is a code-path demonstration, not a statistically meaningful strategy evaluation. `historical` uses up to 1,000 recent closed hourly Binance candles (roughly 41 days), which is a limited sample and does not include realistic slippage, liquidity, or all execution constraints.
+- `backtest` uses generated/simulated price inputs; it is a code-path demonstration, not a statistically meaningful strategy evaluation. `historical` uses up to 1,000 recent closed hourly Binance candles when available; fallback providers currently supply roughly five days. Either way, the sample is limited and does not include realistic slippage, liquidity, or all execution constraints.
 - The current strategy is intentionally basic and does not model slippage, order-book depth, taxes, exchange outages, or all execution constraints.
 - The dashboard reflects the locally saved simulation state. Results may differ between runs and data-provider responses.
 - Live mode requires usable price history for at least three monitored markets. If fewer are available, it safely skips that cycle.
