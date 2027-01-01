@@ -58,6 +58,26 @@ class PortfolioTests(unittest.TestCase):
 
 class ReliabilityTests(unittest.TestCase):
 
+
+    def test_load_state_rejects_invalid_numeric_fields(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            state = bot.new_state(1500.0)
+            state["cash"] = "not-a-number"
+            path.write_text(json.dumps(state), encoding="utf-8")
+            with patch.object(bot, "STATE_FILE", str(path)):
+                with self.assertRaisesRegex(RuntimeError, "state file is invalid"):
+                    bot.load_state(1500.0)
+
+    def test_fx_fallback_is_visible_when_provider_fails(self):
+        with patch.object(bot, "http_json", side_effect=OSError("offline")):
+            with patch("builtins.print") as output:
+                rate = bot.fetch_ngn_rate()
+        self.assertEqual(rate, bot.NGN_PER_USDT)
+        self.assertIn("WARNING", output.call_args.args[0])
+
     def test_new_state_rejects_invalid_exchange_rates(self):
         for rate in (0, -1, float("nan"), float("inf")):
             with self.subTest(rate=rate):
