@@ -35,6 +35,7 @@ DATA_DIR = os.environ.get("PAPER_BOTS_DATA_DIR", os.path.join(os.path.expanduser
 STATE_FILE = os.path.join(DATA_DIR, "state.json")
 DASHBOARD_FILE = os.path.join(DATA_DIR, "dashboard.html")
 MIN_MARKETS = 3
+MAX_PRICE_AGE_SECONDS = 2 * 60 * 60
 # -------------------------------------------------------
 
 
@@ -48,7 +49,10 @@ def fetch_closes(symbol, limit=100):
     """Free public data. Binance first, CoinGecko fallback."""
     try:
         d = http_json(f"https://api.binance.com/api/v3/klines?symbol={symbol}&interval={CANDLE_INTERVAL}&limit={limit}")
-        closes = [float(c[4]) for c in d]
+        now_ms = time.time() * 1000
+        fresh = [c for c in d if len(c) > 6 and
+                 0 <= now_ms - float(c[6]) <= MAX_PRICE_AGE_SECONDS * 1000]
+        closes = [float(c[4]) for c in fresh][-limit:]
         return closes if valid_closes(closes) else None
     except Exception:
         pass
@@ -57,7 +61,10 @@ def fetch_closes(symbol, limit=100):
     if cg:
         try:
             d = http_json(f"https://api.coingecko.com/api/v3/coins/{cg}/market_chart?vs_currency=usd&days=5")
-            closes = [float(p[1]) for p in d["prices"]][-limit:]
+            now_ms = time.time() * 1000
+            fresh = [p for p in d["prices"] if len(p) > 1 and
+                     0 <= now_ms - float(p[0]) <= MAX_PRICE_AGE_SECONDS * 1000]
+            closes = [float(p[1]) for p in fresh][-limit:]
             return closes if valid_closes(closes) else None
         except Exception:
             pass
