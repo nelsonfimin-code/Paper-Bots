@@ -201,6 +201,9 @@ def step(s, ts, closes_by_coin):
     # Indicators only inspect recent history; validate that window to keep backtests linear.
     closes_by_coin = {c: v for c, v in closes_by_coin.items()
                       if valid_closes(v[-(SLOW + 2):])}
+    missing_positions = set(s["positions"]) - set(closes_by_coin)
+    if missing_positions:
+        raise ValueError("missing current prices for open positions: " + ", ".join(sorted(missing_positions)))
     prices = {c: v[-1] for c, v in closes_by_coin.items() if v}
     eq = equity(s, prices)
 
@@ -320,6 +323,10 @@ def run_live():
     data = {c: v for c, v in data.items() if valid_closes(v) and len(v) >= SLOW + 2}
     if len(data) < MIN_MARKETS:
         print(f"Only {len(data)}/{len(COINS)} markets returned usable price history; need at least {MIN_MARKETS}. Nothing traded.")
+        return
+    missing_positions = set(s["positions"]) - set(data)
+    if missing_positions:
+        print("No fresh prices for open positions: " + ", ".join(sorted(missing_positions)) + ". Skipping cycle; portfolio value is unknown.")
         return
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     step(s, ts, data)
