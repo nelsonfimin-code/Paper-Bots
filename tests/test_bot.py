@@ -57,6 +57,13 @@ class PortfolioTests(unittest.TestCase):
 
 
 class ReliabilityTests(unittest.TestCase):
+
+    def test_new_state_rejects_invalid_exchange_rates(self):
+        for rate in (0, -1, float("nan"), float("inf")):
+            with self.subTest(rate=rate):
+                with self.assertRaisesRegex(ValueError, "exchange rate must be finite and positive"):
+                    bot.new_state(rate)
+
     def test_valid_closes_rejects_non_positive_and_non_finite_prices(self):
         self.assertFalse(bot.valid_closes([100.0, 0.0, 101.0]))
         self.assertFalse(bot.valid_closes([100.0, float("nan"), 101.0]))
