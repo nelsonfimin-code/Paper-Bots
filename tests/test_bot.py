@@ -131,6 +131,25 @@ class ReliabilityTests(unittest.TestCase):
                     bot.load_state(1500.0)
 
 
+
+    def test_historical_candles_keep_only_closed_positive_prices(self):
+        now_ms = 10_000_000
+        closed = [0, "0", "0", "0", "100", "0", now_ms - 1]
+        forming = [0, "0", "0", "0", "200", "0", now_ms + 3_600_000]
+        invalid = [0, "0", "0", "0", "0", "0", now_ms - 2]
+        with patch.object(bot.time, "time", return_value=now_ms / 1000), \
+             patch.object(bot, "http_json", return_value=[closed, forming, invalid]):
+            self.assertEqual(bot.fetch_historical_candles("BTCUSDT"), {now_ms - 1: 100.0})
+
+    def test_align_historical_data_uses_only_common_timestamps(self):
+        data = {
+            "BTCUSDT": {1: 10.0, 2: 11.0, 3: 12.0},
+            "ETHUSDT": {2: 20.0, 3: 21.0, 4: 22.0},
+        }
+        timestamps, aligned = bot.align_historical_data(data)
+        self.assertEqual(timestamps, [2, 3])
+        self.assertEqual(aligned, {"BTCUSDT": [11.0, 12.0], "ETHUSDT": [20.0, 21.0]})
+
     def test_fetch_closes_ignores_unclosed_binance_candle(self):
         now_ms = 10_000_000
         closed = [0, "0", "0", "0", "100", "0", now_ms - 1]
