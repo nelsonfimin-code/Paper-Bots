@@ -48,6 +48,37 @@ def http_json(url, timeout=15):
         return json.loads(r.read().decode())
 
 
+def fetch_yahoo_candles(symbol, range_period="5d"):
+    """Public Yahoo Finance hourly candles; used only when primary feeds fail."""
+    yahoo_symbols = {
+        "BTCUSDT": "BTC-USD", "ETHUSDT": "ETH-USD", "BNBUSDT": "BNB-USD",
+        "SOLUSDT": "SOL-USD", "XRPUSDT": "XRP-USD",
+    }
+    ticker = yahoo_symbols.get(symbol)
+    if not ticker:
+        return None
+    try:
+        payload = http_json(
+            f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?range={range_period}&interval=1h"
+        )
+        result = payload["chart"]["result"][0]
+        timestamps = result.get("timestamp") or []
+        quotes = result["indicators"]["quote"][0]
+        closes = quotes.get("close") or []
+        now_ms = time.time() * 1000
+        candles = {}
+        for timestamp, close in zip(timestamps, closes):
+            if close is None:
+                continue
+            close_time = (int(timestamp) + 3600) * 1000
+            price = float(close)
+            if close_time <= now_ms and math.isfinite(price) and price > 0:
+                candles[close_time] = price
+        return candles or None
+    except (KeyError, IndexError, TypeError, ValueError, OSError):
+        return None
+
+
 def fetch_closes(symbol, limit=100):
     """Free public data. Binance first, CoinGecko fallback."""
     try:
@@ -68,9 +99,17 @@ def fetch_closes(symbol, limit=100):
             fresh = [p for p in d["prices"] if len(p) > 1 and
                      0 <= now_ms - float(p[0]) <= MAX_PRICE_AGE_SECONDS * 1000]
             closes = [float(p[1]) for p in fresh][-limit:]
-            return closes if valid_closes(closes) else None
+            if valid_closes(closes):
+                return closes
         except Exception:
             pass
+    yahoo = fetch_yahoo_candles(symbol)
+    if yahoo:
+        fresh = [price for close_time, price in sorted(yahoo.items())
+                 if 0 <= time.time() * 1000 - close_time <= MAX_PRICE_AGE_SECONDS * 1000]
+        closes = fresh[-limit:]
+        if valid_closes(closes):
+            return closes
     return None
 
 
@@ -93,7 +132,33 @@ def fetch_historical_candles(symbol, limit=1000):
                 candles[close_time] = price
         return candles or None
     except Exception:
-        return None
+        pass
+
+    # Secondary public source: Yahoo Finance hourly candles.
+    yahoo = fetch_yahoo_candles(symbol, "5d")
+    if yahoo:
+        return dict(sorted(yahoo.items())[-limit:])
+
+    # Tertiary public source: CoinGecko hourly price observations.
+    cg = {"BTCUSDT": "bitcoin", "ETHUSDT": "ethereum", "BNBUSDT": "binancecoin",
+          "SOLUSDT": "solana", "XRPUSDT": "ripple"}.get(symbol)
+    if cg:
+        try:
+            data = http_json(
+                f"https://api.coingecko.com/api/v3/coins/{cg}/market_chart?vs_currency=usd&days=5"
+            )
+            candles = {}
+            for point in data.get("prices", []):
+                if len(point) < 2:
+                    continue
+                timestamp, price = int(point[0]), float(point[1])
+                close_time = (timestamp // 3_600_000 + 1) * 3_600_000
+                if close_time <= time.time() * 1000 and math.isfinite(price) and price > 0:
+                    candles[close_time] = price
+            return dict(sorted(candles.items())[-limit:]) or None
+        except (KeyError, TypeError, ValueError, OSError):
+            pass
+    return None
 
 
 def align_historical_data(data_by_coin):
