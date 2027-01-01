@@ -15,7 +15,7 @@ Usage:
 
 Only uses the Python standard library.
 """
-import json, os, sys, time, random, math, urllib.request, urllib.error
+import json, os, sys, time, random, math, tempfile, urllib.request, urllib.error
 from datetime import datetime, timezone
 
 # ---------------- SETTINGS (edit these) ----------------
@@ -31,8 +31,10 @@ TAKE_PROFIT_PCT = 0.08       # sell if up 8% from entry
 DAILY_LOSS_HALT_PCT = 0.05   # stop buying for the day if down 5% today
 KILL_SWITCH_PCT = 0.15       # stop everything if total down 15% from start
 FEE_PCT = 0.001              # 0.1% per trade (typical exchange fee)
-STATE_FILE = "state.json"
-DASHBOARD_FILE = "dashboard.html"
+DATA_DIR = os.environ.get("PAPER_BOTS_DATA_DIR", os.path.join(os.path.expanduser("~"), ".paper-bots"))
+STATE_FILE = os.path.join(DATA_DIR, "state.json")
+DASHBOARD_FILE = os.path.join(DATA_DIR, "dashboard.html")
+MIN_MARKETS = 3
 # -------------------------------------------------------
 
 
@@ -46,7 +48,8 @@ def fetch_closes(symbol, limit=100):
     """Free public data. Binance first, CoinGecko fallback."""
     try:
         d = http_json(f"https://api.binance.com/api/v3/klines?symbol={symbol}&interval={CANDLE_INTERVAL}&limit={limit}")
-        return [float(c[4]) for c in d]
+        closes = [float(c[4]) for c in d]
+        return closes if valid_closes(closes) else None
     except Exception:
         pass
     cg = {"BTCUSDT": "bitcoin", "ETHUSDT": "ethereum", "BNBUSDT": "binancecoin",
@@ -54,7 +57,8 @@ def fetch_closes(symbol, limit=100):
     if cg:
         try:
             d = http_json(f"https://api.coingecko.com/api/v3/coins/{cg}/market_chart?vs_currency=usd&days=5")
-            return [p[1] for p in d["prices"]][-limit:]
+            closes = [float(p[1]) for p in d["prices"]][-limit:]
+            return closes if valid_closes(closes) else None
         except Exception:
             pass
     return None
@@ -63,9 +67,21 @@ def fetch_closes(symbol, limit=100):
 def fetch_ngn_rate():
     try:
         d = http_json("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=ngn")
-        return float(d["tether"]["ngn"])
+        rate = float(d["tether"]["ngn"])
+        if math.isfinite(rate) and rate > 0:
+            return rate
     except Exception:
-        return NGN_PER_USDT
+        pass
+    print(f"WARNING: FX feed unavailable; using fallback ₦{NGN_PER_USDT:,.2f}/USDT. NGN dashboard values may be inaccurate.")
+    return NGN_PER_USDT
+
+
+def valid_closes(values):
+    """True only for a non-empty series of finite, positive prices."""
+    try:
+        return bool(values) and all(math.isfinite(float(value)) and float(value) > 0 for value in values)
+    except (TypeError, ValueError):
+        return False
 
 
 def sma(v, n):
@@ -116,15 +132,37 @@ def today():
 
 
 def load_state(rate):
-    if os.path.exists(STATE_FILE):
-        with open(STATE_FILE) as f:
-            return json.load(f)
-    return new_state(rate)
+    if not os.path.exists(STATE_FILE):
+        return new_state(rate)
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            state = json.load(f)
+        required = {"rate", "start_usdt", "cash", "positions", "trades", "equity_history",
+                    "day", "day_start_equity", "halted", "halt_reason"}
+        if not isinstance(state, dict) or not required.issubset(state):
+            raise ValueError("missing required state fields")
+        if not isinstance(state["positions"], dict) or not isinstance(state["trades"], list):
+            raise ValueError("invalid state structure")
+        return state
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise RuntimeError(f"state file is invalid; refusing to reset paper-trading history: {exc}") from exc
 
 
 def save_state(s):
-    with open(STATE_FILE, "w") as f:
-        json.dump(s, f, indent=1)
+    directory = os.path.dirname(os.path.abspath(STATE_FILE))
+    os.makedirs(directory, exist_ok=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory,
+                                         prefix=".state-", suffix=".tmp", delete=False) as f:
+            temp_path = f.name
+            json.dump(s, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, STATE_FILE)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
 
 
 def equity(s, prices):
@@ -138,6 +176,7 @@ def log_trade(s, ts, side, sym, price, qty, note, pnl=None):
 
 def step(s, ts, closes_by_coin):
     """One decision round. Same code is used for live and backtest."""
+    closes_by_coin = {c: v for c, v in closes_by_coin.items() if valid_closes(v)}
     prices = {c: v[-1] for c, v in closes_by_coin.items() if v}
     eq = equity(s, prices)
 
@@ -253,9 +292,9 @@ def run_live():
     s = load_state(rate)
     s["rate"] = rate
     data = {c: fetch_closes(c) for c in COINS}
-    data = {c: v for c, v in data.items() if v}
-    if not data:
-        print("Could not fetch prices (no internet or data source down). Nothing traded.")
+    data = {c: v for c, v in data.items() if valid_closes(v) and len(v) >= SLOW + 2}
+    if len(data) < MIN_MARKETS:
+        print(f"Only {len(data)}/{len(COINS)} markets returned usable price history; need at least {MIN_MARKETS}. Nothing traded.")
         return
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     step(s, ts, data)
