@@ -176,7 +176,9 @@ def log_trade(s, ts, side, sym, price, qty, note, pnl=None):
 
 def step(s, ts, closes_by_coin):
     """One decision round. Same code is used for live and backtest."""
-    closes_by_coin = {c: v for c, v in closes_by_coin.items() if valid_closes(v)}
+    # Indicators only inspect recent history; validate that window to keep backtests linear.
+    closes_by_coin = {c: v for c, v in closes_by_coin.items()
+                      if valid_closes(v[-(SLOW + 2):])}
     prices = {c: v[-1] for c, v in closes_by_coin.items() if v}
     eq = equity(s, prices)
 
