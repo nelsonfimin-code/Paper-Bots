@@ -62,7 +62,7 @@ class PortfolioTests(unittest.TestCase):
         state["cash"] = 60.0
         state["start_usdt"] = 100.0
         with patch.object(bot, "signal", return_value="hold"):
-            bot.step(state, "2027-01-01 01:00:00", {"BTCUSDT": [70.0] * 30})
+            bot.step(state, "2027-01-01 01:00:00", {"BTCUSDT": [100.0] * 30})
         self.assertTrue(state["halted"])
         self.assertEqual(state["halt_reason"], "kill_switch")
         self.assertEqual(state["positions"], {})
