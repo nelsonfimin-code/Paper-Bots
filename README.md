@@ -83,6 +83,7 @@ Review the code and data-provider terms before relying on any output. Public end
 - The dashboard reflects the locally saved simulation state. Results may differ between runs and data-provider responses.
 - Live mode requires usable price history for at least three monitored markets. If fewer are available, it safely skips that cycle.
 - Market candles must be closed and no more than two hours old; unfinished or stale candles are ignored.
+- If an open position has no fresh market price, the whole live cycle is skipped; the bot will not value that position at its old entry price and continue trading.
 - If the NGN/USDT quote cannot be fetched, the program warns that it is using the fallback conversion rate; displayed naira values may then be inaccurate.
 - If the saved state is damaged or incomplete, the program stops and asks for the state file to be reviewed rather than silently creating a fresh portfolio.
 - Do not interpret the sample state or dashboard as independently audited performance.
