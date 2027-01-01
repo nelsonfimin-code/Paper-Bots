@@ -235,6 +235,7 @@ def step(s, ts, closes_by_coin):
 
 
 def make_dashboard(s, label):
+    os.makedirs(os.path.dirname(os.path.abspath(DASHBOARD_FILE)), exist_ok=True)
     rate = s["rate"]
     eq = s["equity_history"][-1]["usdt"] if s["equity_history"] else s["start_usdt"]
     start_ngn = s["start_usdt"] * rate
