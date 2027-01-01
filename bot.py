@@ -146,6 +146,18 @@ def load_state(rate):
             raise ValueError("missing required state fields")
         if not isinstance(state["positions"], dict) or not isinstance(state["trades"], list):
             raise ValueError("invalid state structure")
+        if not isinstance(state["equity_history"], list):
+            raise ValueError("invalid equity history")
+        for field in ("rate", "start_usdt", "cash", "day_start_equity"):
+            value = state[field]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"invalid numeric field: {field}")
+        if state["rate"] <= 0 or state["start_usdt"] <= 0 or state["cash"] < 0:
+            raise ValueError("invalid portfolio balances")
+        if not isinstance(state["day"], str) or not isinstance(state["halted"], bool):
+            raise ValueError("invalid state metadata")
+        if not isinstance(state["halt_reason"], str):
+            raise ValueError("invalid halt reason")
         return state
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         raise RuntimeError(f"state file is invalid; refusing to reset paper-trading history: {exc}") from exc
