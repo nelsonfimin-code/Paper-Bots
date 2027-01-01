@@ -80,8 +80,12 @@ def rsi(v, n=14):
         ch = v[i] - v[i - 1]
         gains += max(ch, 0)
         losses += max(-ch, 0)
+    if gains == 0 and losses == 0:
+        return 50.0
     if losses == 0:
         return 100.0
+    if gains == 0:
+        return 0.0
     rs = (gains / n) / (losses / n)
     return 100 - 100 / (1 + rs)
 
