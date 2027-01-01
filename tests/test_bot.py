@@ -56,6 +56,43 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(state["positions"], {})
 
 
+
+    def test_kill_switch_closes_open_positions(self):
+        state = self.make_state()
+        state["cash"] = 60.0
+        state["start_usdt"] = 100.0
+        with patch.object(bot, "signal", return_value="hold"):
+            bot.step(state, "2027-01-01 01:00:00", {"BTCUSDT": [70.0] * 30})
+        self.assertTrue(state["halted"])
+        self.assertEqual(state["halt_reason"], "kill_switch")
+        self.assertEqual(state["positions"], {})
+        self.assertEqual(state["trades"][-1]["note"], "kill-switch")
+
+    def test_daily_halt_resets_on_next_utc_day(self):
+        state = bot.new_state(1000)
+        state["start_usdt"] = 100.0
+        state["cash"] = 100.0
+        state["day"] = "2027-01-01"
+        state["day_start_equity"] = 100.0
+        state["halted"] = True
+        state["halt_reason"] = "daily"
+        with patch.object(bot, "signal", return_value="hold"):
+            bot.step(state, "2027-01-02 00:00:00", {"BTCUSDT": [100.0] * 30})
+        self.assertFalse(state["halted"])
+        self.assertEqual(state["halt_reason"], "")
+
+    def test_entry_respects_position_cap_and_fee(self):
+        state = bot.new_state(1000)
+        state["start_usdt"] = 100.0
+        state["cash"] = 100.0
+        with patch.object(bot, "signal", return_value="buy"):
+            bot.step(state, "2027-01-01 01:00:00", {"BTCUSDT": [100.0] * 30})
+        position = state["positions"]["BTCUSDT"]
+        self.assertAlmostEqual(position["cost"], 20.0)
+        self.assertAlmostEqual(position["qty"] * 100.0, 19.98)
+        self.assertAlmostEqual(state["cash"], 80.0)
+
+
 class ReliabilityTests(unittest.TestCase):
 
 
