@@ -84,9 +84,10 @@ def fetch_closes(symbol, limit=100):
     try:
         d = http_json(f"https://api.binance.com/api/v3/klines?symbol={symbol}&interval={CANDLE_INTERVAL}&limit={limit}")
         now_ms = time.time() * 1000
-        fresh = [c for c in d if len(c) > 6 and
-                 0 <= now_ms - float(c[6]) <= MAX_PRICE_AGE_SECONDS * 1000]
-        closes = [float(c[4]) for c in fresh][-limit:]
+        closed = [c for c in d if len(c) > 6 and float(c[6]) <= now_ms]
+        if not closed or now_ms - float(closed[-1][6]) > MAX_PRICE_AGE_SECONDS * 1000:
+            raise ValueError("Binance candles are stale or unavailable")
+        closes = [float(c[4]) for c in closed][-limit:]
         return closes if valid_closes(closes) else None
     except Exception:
         pass
@@ -96,20 +97,21 @@ def fetch_closes(symbol, limit=100):
         try:
             d = http_json(f"https://api.coingecko.com/api/v3/coins/{cg}/market_chart?vs_currency=usd&days=5")
             now_ms = time.time() * 1000
-            fresh = [p for p in d["prices"] if len(p) > 1 and
-                     0 <= now_ms - float(p[0]) <= MAX_PRICE_AGE_SECONDS * 1000]
-            closes = [float(p[1]) for p in fresh][-limit:]
-            if valid_closes(closes):
-                return closes
+            points = [p for p in d["prices"] if len(p) > 1 and float(p[0]) <= now_ms]
+            if points and now_ms - float(points[-1][0]) <= MAX_PRICE_AGE_SECONDS * 1000:
+                closes = [float(p[1]) for p in points][-limit:]
+                if valid_closes(closes):
+                    return closes
         except Exception:
             pass
     yahoo = fetch_yahoo_candles(symbol)
     if yahoo:
-        fresh = [price for close_time, price in sorted(yahoo.items())
-                 if 0 <= time.time() * 1000 - close_time <= MAX_PRICE_AGE_SECONDS * 1000]
-        closes = fresh[-limit:]
-        if valid_closes(closes):
-            return closes
+        ordered = sorted(yahoo.items())
+        now_ms = time.time() * 1000
+        if ordered and now_ms - ordered[-1][0] <= MAX_PRICE_AGE_SECONDS * 1000:
+            closes = [price for _, price in ordered[-limit:]]
+            if valid_closes(closes):
+                return closes
     return None
 
 
