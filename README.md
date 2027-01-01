@@ -11,8 +11,9 @@ A small Python paper-trading simulator for experimenting with rule-based cryptoc
 - Converts the starting balance using a public USDT/NGN quote, with a configurable fallback rate.
 - Tests a simple moving-average crossover strategy with an RSI filter.
 - Simulates entries and exits with configurable position sizing, trading fees, stop-loss, take-profit, daily-loss halt, and portfolio kill-switch rules.
-- Saves portfolio state and trade history to `state.json`.
-- Builds a standalone HTML report in `dashboard.html`.
+- Saves portfolio state and trade history outside the repository, under `~/.paper-bots/` by default.
+- Builds a standalone HTML report at `~/.paper-bots/dashboard.html` by default.
+- Refuses to trade when fewer than three monitored markets have valid recent price history.
 
 The strategy and risk settings are deliberately simple examples for learning and experimentation. They are not a recommendation to trade.
 
@@ -49,13 +50,13 @@ Rebuild the HTML report from the saved state:
 python3 bot.py report
 ```
 
-Open `dashboard.html` in a web browser to inspect the report.
+Open the report with `open ~/.paper-bots/dashboard.html` on macOS (or open that file in your browser).
 
 The `live` command means that it uses current public market prices to simulate decisions. It does **not** mean live exchange trading. To run repeated cycles, schedule the command yourself (for example, with cron) and review the output and saved state.
 
 ## Configuration
 
-The main settings are near the top of `bot.py`:
+The main settings are near the top of `bot.py`. Runtime files are stored in `~/.paper-bots/` by default; set the `PAPER_BOTS_DATA_DIR` environment variable before running the program to use a different folder.
 
 | Setting | Purpose |
 | --- | --- |
@@ -80,6 +81,9 @@ Review the code and data-provider terms before relying on any output. Public end
 - The backtest uses generated/simulated price inputs rather than a complete historical exchange dataset. It is a code-path demonstration, not a statistically meaningful strategy evaluation.
 - The current strategy is intentionally basic and does not model slippage, order-book depth, taxes, exchange outages, or all execution constraints.
 - The dashboard reflects the locally saved simulation state. Results may differ between runs and data-provider responses.
+- Live mode requires usable price history for at least three monitored markets. If fewer are available, it safely skips that cycle.
+- If the NGN/USDT quote cannot be fetched, the program warns that it is using the fallback conversion rate; displayed naira values may then be inaccurate.
+- If the saved state is damaged or incomplete, the program stops and asks for the state file to be reviewed rather than silently creating a fresh portfolio.
 - Do not interpret the sample state or dashboard as independently audited performance.
 
 ## Project status
