@@ -50,6 +50,14 @@ Run a historical backtest on up to 1,000 recent, closed hourly Binance candles p
 python3 bot.py historical
 ```
 
+Run read-only diagnostics for storage, market data, and existing portfolio state:
+
+```bash
+python3 bot.py doctor
+```
+
+The diagnostic does not trade or change the portfolio. It exits with a non-zero status when the paper cycle is blocked.
+
 The historical mode aligns timestamps across the available markets and skips the run if fewer than three markets or too few common candles are available. It uses Binance public data only (no API key), and it is still a limited historical sample—not proof of a durable trading edge. It writes its report to the same local dashboard path.
 
 Rebuild the HTML report from the saved state:
