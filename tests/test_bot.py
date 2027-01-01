@@ -81,6 +81,16 @@ class ReliabilityTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "state file is invalid"):
                     bot.load_state(1500.0)
 
+
+    def test_dashboard_creates_directory_when_reporting_first_run(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "reports" / "dashboard.html"
+            with patch.object(bot, "DASHBOARD_FILE", str(path)):
+                bot.make_dashboard(bot.new_state(1500.0), "test")
+            self.assertTrue(path.exists())
+
     def test_save_state_creates_directory_and_writes_json(self):
         import tempfile
         from pathlib import Path
