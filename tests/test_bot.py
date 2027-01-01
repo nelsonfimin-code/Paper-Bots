@@ -190,9 +190,9 @@ class ReliabilityTests(unittest.TestCase):
         for index in range(40):
             close_time = now_ms - (39 - index) * 3_600_000
             candles.append([0, "0", "0", "0", str(100 + index), "0", close_time])
-        with patch.object(bot.time, "time", return_value=now_ms / 1000), \\
-             patch.object(bot, "http_json", return_value=candles):
-            closes = bot.fetch_closes("BTCUSDT")
+        with patch.object(bot.time, "time", return_value=now_ms / 1000):
+            with patch.object(bot, "http_json", return_value=candles):
+                closes = bot.fetch_closes("BTCUSDT")
         self.assertEqual(len(closes), 40)
         self.assertEqual(closes[-1], 139.0)
 
@@ -202,9 +202,9 @@ class ReliabilityTests(unittest.TestCase):
             "timestamp": [now - 7200, now - 1800],
             "indicators": {"quote": [{"close": [100.0, 200.0]}]}
         }]}}
-        with patch.object(bot.time, "time", return_value=now), \\
-             patch.object(bot, "http_json", return_value=payload):
-            candles = bot.fetch_yahoo_candles("BTCUSDT")
+        with patch.object(bot.time, "time", return_value=now):
+            with patch.object(bot, "http_json", return_value=payload):
+                candles = bot.fetch_yahoo_candles("BTCUSDT")
         self.assertEqual(candles, {(now - 3600) * 1000: 100.0})
 
     def test_fetch_closes_ignores_unclosed_binance_candle(self):
@@ -220,7 +220,7 @@ class ReliabilityTests(unittest.TestCase):
         stale_candle = [0, "0", "0", "0", "100", "0", now_ms - 3 * 3_600_000]
         stale_chart = {"prices": [[now_ms - 3 * 3_600_000, 100.0]]}
         with patch.object(bot.time, "time", return_value=now_ms / 1000), \
-             patch.object(bot, "http_json", side_effect=[[stale_candle], stale_chart]):
+             patch.object(bot, "http_json", side_effect=[[stale_candle], stale_chart, {"chart": {"result": []}}]):
             self.assertIsNone(bot.fetch_closes("BTCUSDT"))
 
     def test_fx_fallback_is_visible_when_provider_fails(self):
