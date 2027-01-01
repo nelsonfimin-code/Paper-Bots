@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local Paper-Bots runtime data (never commit portfolio state)
+.paper-bots/
+state.json
+dashboard.html
