@@ -8,9 +8,8 @@ class IndicatorTests(unittest.TestCase):
     def test_sma_uses_last_n_values(self):
         self.assertEqual(bot.sma([1, 2, 3, 4, 5], 3), 4)
 
-    def test_rsi_for_flat_series_is_100_under_current_implementation(self):
-        # Current implementation treats a zero-loss series as RSI 100.
-        self.assertEqual(bot.rsi([10] * 20, 14), 100.0)
+    def test_rsi_for_flat_series_is_neutral(self):
+        self.assertEqual(bot.rsi([10] * 20, 14), 50.0)
 
     def test_signal_holds_when_history_is_too_short(self):
         self.assertEqual(bot.signal(list(range(bot.SLOW + 1))), "hold")
