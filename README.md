@@ -7,7 +7,8 @@ A small Python paper-trading simulator for experimenting with rule-based cryptoc
 ## What it does
 
 - Starts a virtual portfolio with a configurable NGN balance (default: ₦100,000).
-- Retrieves public market-price history from Binance, with CoinGecko as a fallback.
+- Retrieves public market-price history from Binance, with CoinGecko and Yahoo Finance fallbacks.
+- Keeps the full recent candle history needed by indicators while checking that the newest completed candle is fresh.
 - Converts the starting balance using a public USDT/NGN quote, with a configurable fallback rate.
 - Tests a simple moving-average crossover strategy with an RSI filter.
 - Evaluates each signal using completed prior-candle data, then simulates execution at the next available candle close to avoid same-candle look-ahead in backtests.
@@ -59,7 +60,7 @@ python3 bot.py doctor
 
 The diagnostic does not trade or change the portfolio. It exits with a non-zero status when the paper cycle is blocked.
 
-The historical mode aligns timestamps across the available markets and skips the run if fewer than three markets or too few common candles are available. It uses Binance public data only (no API key), and it is still a limited historical sample—not proof of a durable trading edge. It writes its report to the same local dashboard path.
+The historical mode aligns timestamps across the available markets and skips the run if fewer than three markets or too few common candles are available. It tries Binance first, then Yahoo Finance and CoinGecko public hourly data (no API key). Yahoo/CoinGecko fallback history is limited to roughly five days, and the result is still a limited sample—not proof of a durable trading edge. It writes its report to the same local dashboard path.
 
 Rebuild the HTML report from the saved state:
 
@@ -99,7 +100,7 @@ Review the code and data-provider terms before relying on any output. Public end
 - The current strategy is intentionally basic and does not model slippage, order-book depth, taxes, exchange outages, or all execution constraints.
 - The dashboard reflects the locally saved simulation state. Results may differ between runs and data-provider responses.
 - Live mode requires usable price history for at least three monitored markets. If fewer are available, it safely skips that cycle.
-- Market candles must be closed and no more than two hours old; unfinished or stale candles are ignored.
+- Market candles used for live decisions must be closed. The latest completed candle must be no more than two hours old; older candles within the lookback are retained for indicators. Unfinished or stale latest candles are ignored.
 - If an open position has no fresh market price, the whole live cycle is skipped; the bot will not value that position at its old entry price and continue trading.
 - If the NGN/USDT quote cannot be fetched, the program warns that it is using the fallback conversion rate; displayed naira values may then be inaccurate.
 - If the saved state is damaged or incomplete, the program stops and asks for the state file to be reviewed rather than silently creating a fresh portfolio.
