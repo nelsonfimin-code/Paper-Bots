@@ -71,6 +71,23 @@ class ReliabilityTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "state file is invalid"):
                     bot.load_state(1500.0)
 
+
+    def test_fetch_closes_ignores_unclosed_binance_candle(self):
+        now_ms = 10_000_000
+        closed = [0, "0", "0", "0", "100", "0", now_ms - 1]
+        forming = [0, "0", "0", "0", "999", "0", now_ms + 3_600_000]
+        with patch.object(bot.time, "time", return_value=now_ms / 1000), \
+             patch.object(bot, "http_json", return_value=[closed, forming]):
+            self.assertEqual(bot.fetch_closes("BTCUSDT"), [100.0])
+
+    def test_fetch_closes_rejects_stale_binance_and_coingecko_prices(self):
+        now_ms = 10_000_000
+        stale_candle = [0, "0", "0", "0", "100", "0", now_ms - 3 * 3_600_000]
+        stale_chart = {"prices": [[now_ms - 3 * 3_600_000, 100.0]]}
+        with patch.object(bot.time, "time", return_value=now_ms / 1000), \
+             patch.object(bot, "http_json", side_effect=[[stale_candle], stale_chart]):
+            self.assertIsNone(bot.fetch_closes("BTCUSDT"))
+
     def test_fx_fallback_is_visible_when_provider_fails(self):
         with patch.object(bot, "http_json", side_effect=OSError("offline")):
             with patch("builtins.print") as output:
