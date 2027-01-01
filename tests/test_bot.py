@@ -184,6 +184,29 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(timestamps, [2, 3])
         self.assertEqual(aligned, {"BTCUSDT": [11.0, 12.0], "ETHUSDT": [20.0, 21.0]})
 
+    def test_fetch_closes_keeps_history_but_checks_latest_candle_freshness(self):
+        now_ms = 10_000_000
+        candles = []
+        for index in range(40):
+            close_time = now_ms - (39 - index) * 3_600_000
+            candles.append([0, "0", "0", "0", str(100 + index), "0", close_time])
+        with patch.object(bot.time, "time", return_value=now_ms / 1000), \\
+             patch.object(bot, "http_json", return_value=candles):
+            closes = bot.fetch_closes("BTCUSDT")
+        self.assertEqual(len(closes), 40)
+        self.assertEqual(closes[-1], 139.0)
+
+    def test_yahoo_fallback_parses_only_closed_hourly_candles(self):
+        now = 10_000_000
+        payload = {"chart": {"result": [{
+            "timestamp": [now - 7200, now - 3600],
+            "indicators": {"quote": [{"close": [100.0, 200.0]}]}
+        }]}}
+        with patch.object(bot.time, "time", return_value=now), \\
+             patch.object(bot, "http_json", return_value=payload):
+            candles = bot.fetch_yahoo_candles("BTCUSDT")
+        self.assertEqual(candles, {(now - 3600) * 1000: 100.0})
+
     def test_fetch_closes_ignores_unclosed_binance_candle(self):
         now_ms = 10_000_000
         closed = [0, "0", "0", "0", "100", "0", now_ms - 1]
