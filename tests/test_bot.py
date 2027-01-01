@@ -55,5 +55,42 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(state["positions"], {})
 
 
+class ReliabilityTests(unittest.TestCase):
+    def test_valid_closes_rejects_non_positive_and_non_finite_prices(self):
+        self.assertFalse(bot.valid_closes([100.0, 0.0, 101.0]))
+        self.assertFalse(bot.valid_closes([100.0, float("nan"), 101.0]))
+        self.assertTrue(bot.valid_closes([100.0, 101.0, 102.0]))
+
+    def test_live_run_refuses_to_trade_with_too_few_markets(self):
+        with patch.object(bot, "fetch_ngn_rate", return_value=1500.0), \
+             patch.object(bot, "fetch_closes", side_effect=[[100.0] * 30, None, None, None, None]), \
+             patch.object(bot, "step") as step, \
+             patch.object(bot, "STATE_FILE", "unused-state.json"), \
+             patch.object(bot, "DASHBOARD_FILE", "unused-dashboard.html"):
+            bot.run_live()
+        step.assert_not_called()
+
+    def test_corrupt_state_fails_closed_with_clear_error(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            path.write_text("{broken", encoding="utf-8")
+            with patch.object(bot, "STATE_FILE", str(path)):
+                with self.assertRaisesRegex(RuntimeError, "state file is invalid"):
+                    bot.load_state(1500.0)
+
+    def test_save_state_creates_directory_and_writes_json(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nested" / "state.json"
+            with patch.object(bot, "STATE_FILE", str(path)):
+                state = bot.new_state(1500.0)
+                bot.save_state(state)
+                self.assertTrue(path.exists())
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["cash"], state["cash"])
+
+
 if __name__ == "__main__":
     unittest.main()
