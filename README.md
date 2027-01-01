@@ -38,11 +38,19 @@ Run a single paper-trading cycle using public market data:
 python3 bot.py live
 ```
 
-Run the offline simulated backtest:
+Run the offline simulated backtest (generated data, no internet required):
 
 ```bash
 python3 bot.py backtest
 ```
+
+Run a historical backtest on up to 1,000 recent, closed hourly Binance candles per market:
+
+```bash
+python3 bot.py historical
+```
+
+The historical mode aligns timestamps across the available markets and skips the run if fewer than three markets or too few common candles are available. It uses Binance public data only (no API key), and it is still a limited historical sample—not proof of a durable trading edge. It writes its report to the same local dashboard path.
 
 Rebuild the HTML report from the saved state:
 
@@ -78,7 +86,7 @@ Review the code and data-provider terms before relying on any output. Public end
 ## Data and limitations
 
 - Market data is fetched from public endpoints; no API credentials are configured.
-- The backtest uses generated/simulated price inputs rather than a complete historical exchange dataset. It is a code-path demonstration, not a statistically meaningful strategy evaluation.
+- `backtest` uses generated/simulated price inputs; it is a code-path demonstration, not a statistically meaningful strategy evaluation. `historical` uses up to 1,000 recent closed hourly Binance candles (roughly 41 days), which is a limited sample and does not include realistic slippage, liquidity, or all execution constraints.
 - The current strategy is intentionally basic and does not model slippage, order-book depth, taxes, exchange outages, or all execution constraints.
 - The dashboard reflects the locally saved simulation state. Results may differ between runs and data-provider responses.
 - Live mode requires usable price history for at least three monitored markets. If fewer are available, it safely skips that cycle.
