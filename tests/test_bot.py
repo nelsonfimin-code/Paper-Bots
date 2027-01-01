@@ -115,6 +115,17 @@ class PortfolioTests(unittest.TestCase):
         step.assert_not_called()
 
 
+    def test_step_uses_previous_candle_for_signal_and_current_close_for_execution(self):
+        state = bot.new_state(1000)
+        state["start_usdt"] = 100.0
+        state["cash"] = 100.0
+        closes = [100.0] * 30
+        with patch.object(bot, "signal", return_value="buy") as signal:
+            bot.step(state, "2027-01-01 01:00:00", {"BTCUSDT": closes})
+        signal.assert_called_once_with(closes[:-1])
+        self.assertEqual(state["positions"]["BTCUSDT"]["entry"], closes[-1])
+
+
 class ReliabilityTests(unittest.TestCase):
 
 
