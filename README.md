@@ -10,6 +10,7 @@ A small Python paper-trading simulator for experimenting with rule-based cryptoc
 - Retrieves public market-price history from Binance, with CoinGecko as a fallback.
 - Converts the starting balance using a public USDT/NGN quote, with a configurable fallback rate.
 - Tests a simple moving-average crossover strategy with an RSI filter.
+- Evaluates each signal using completed prior-candle data, then simulates execution at the next available candle close to avoid same-candle look-ahead in backtests.
 - Simulates entries and exits with configurable position sizing, trading fees, stop-loss, take-profit, daily-loss halt, and portfolio kill-switch rules.
 - Saves portfolio state and trade history outside the repository, under `~/.paper-bots/` by default.
 - Builds a standalone HTML report at `~/.paper-bots/dashboard.html` by default.
