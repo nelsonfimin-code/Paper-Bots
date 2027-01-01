@@ -132,6 +132,17 @@ class ReliabilityTests(unittest.TestCase):
 
 
 
+
+    def test_historical_backtest_runs_on_aligned_fixture_data(self):
+        candles = {index * 3_600_000: 100.0 + index for index in range(60)}
+        with patch.object(bot, "fetch_historical_candles", return_value=candles), \
+             patch.object(bot, "fetch_ngn_rate", return_value=1500.0), \
+             patch.object(bot, "make_dashboard") as dashboard:
+            state = bot.run_historical_backtest(limit=60)
+        self.assertIsNotNone(state)
+        self.assertGreater(len(state["equity_history"]), 0)
+        dashboard.assert_called_once()
+
     def test_historical_candles_keep_only_closed_positive_prices(self):
         now_ms = 10_000_000
         closed = [0, "0", "0", "0", "100", "0", now_ms - 1]
