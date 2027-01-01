@@ -38,6 +38,7 @@ STATE_FILE = os.path.join(DATA_DIR, "state.json")
 DASHBOARD_FILE = os.path.join(DATA_DIR, "dashboard.html")
 MIN_MARKETS = 3
 MAX_PRICE_AGE_SECONDS = 2 * 60 * 60
+MIN_HISTORY = SLOW + 3
 # -------------------------------------------------------
 
 
@@ -233,7 +234,7 @@ def step(s, ts, closes_by_coin):
     """One decision round. Same code is used for live and backtest."""
     # Indicators only inspect recent history; validate that window to keep backtests linear.
     closes_by_coin = {c: v for c, v in closes_by_coin.items()
-                      if valid_closes(v[-(SLOW + 2):])}
+                      if len(v) >= MIN_HISTORY and valid_closes(v[-MIN_HISTORY:])}
     missing_positions = set(s["positions"]) - set(closes_by_coin)
     if missing_positions:
         raise ValueError("missing current prices for open positions: " + ", ".join(sorted(missing_positions)))
@@ -262,7 +263,7 @@ def step(s, ts, closes_by_coin):
             reason = "stop-loss"
         elif chg >= TAKE_PROFIT_PCT:
             reason = "take-profit"
-        elif signal(closes_by_coin[sym]) == "sell":
+        elif signal(closes_by_coin[sym][:-1]) == "sell":
             reason = "trend-reversal"
         if reason or s["halt_reason"] == "kill_switch":
             gross = p["qty"] * px
@@ -277,7 +278,7 @@ def step(s, ts, closes_by_coin):
         for sym, closes in closes_by_coin.items():
             if sym in s["positions"] or len(s["positions"]) >= MAX_OPEN_POSITIONS:
                 continue
-            if signal(closes) == "buy":
+            if signal(closes[:-1]) == "buy":
                 eq = equity(s, prices)
                 spend = min(eq * MAX_PER_TRADE_PCT, s["cash"])
                 if spend < 1:
@@ -365,7 +366,7 @@ def run_doctor():
     data = {}
     for symbol in COINS:
         closes = fetch_closes(symbol)
-        if valid_closes(closes) and len(closes) >= SLOW + 2:
+        if valid_closes(closes) and len(closes) >= MIN_HISTORY:
             data[symbol] = closes
             print(f"{symbol}: OK ({len(closes)} fresh closed prices)")
         else:
@@ -438,12 +439,12 @@ def run_historical_backtest(limit=1000):
     """Backtest on aligned, closed Binance 1-hour candles; never submits orders."""
     raw = {symbol: fetch_historical_candles(symbol, limit) for symbol in COINS}
     usable = {symbol: candles for symbol, candles in raw.items()
-              if candles and len(candles) >= SLOW + 2}
+              if candles and len(candles) >= MIN_HISTORY}
     if len(usable) < MIN_MARKETS:
         print(f"Historical data available for only {len(usable)}/{len(COINS)} markets; need at least {MIN_MARKETS}. Backtest skipped.")
         return None
     timestamps, aligned = align_historical_data(usable)
-    if len(timestamps) < SLOW + 2:
+    if len(timestamps) < MIN_HISTORY:
         print(f"Only {len(timestamps)} common historical candles; need at least {SLOW + 2}. Backtest skipped.")
         return None
     rate = fetch_ngn_rate()
