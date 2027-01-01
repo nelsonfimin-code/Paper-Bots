@@ -133,6 +133,16 @@ class ReliabilityTests(unittest.TestCase):
 
 
 
+
+    def test_doctor_reports_ready_without_placing_trades(self):
+        state = bot.new_state(1500.0)
+        with patch.object(bot, "fetch_closes", return_value=[100.0] * 40), \
+             patch.object(bot, "fetch_ngn_rate", return_value=1500.0), \
+             patch.object(bot, "load_state", return_value=state), \
+             patch.object(bot, "DATA_DIR", "/tmp/paper-bots-doctor-test"), \
+             patch("builtins.print"):
+            self.assertTrue(bot.run_doctor())
+
     def test_historical_backtest_runs_on_aligned_fixture_data(self):
         candles = {index * 3_600_000: 100.0 + index for index in range(60)}
         with patch.object(bot, "fetch_historical_candles", return_value=candles), \
