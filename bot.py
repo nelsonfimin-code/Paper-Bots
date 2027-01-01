@@ -11,6 +11,7 @@ Paper-trading crypto bot (NO real money, NO API keys, NO paid services).
 Usage:
     python bot.py live        # run once: fetch live prices, trade on paper (schedule every hour)
     python bot.py backtest    # test on simulated prices (works offline)
+    python bot.py historical  # backtest on recent closed Binance candles
     python bot.py report      # rebuild dashboard.html from saved state
 
 Only uses the Python standard library.
@@ -70,6 +71,37 @@ def fetch_closes(symbol, limit=100):
             pass
     return None
 
+
+
+def fetch_historical_candles(symbol, limit=1000):
+    """Return closed Binance candles as {close_time_ms: close_price}; old candles are valid history."""
+    try:
+        limit = max(1, min(int(limit), 1000))
+        data = http_json(
+            f"https://api.binance.com/api/v3/klines?symbol={symbol}&interval={CANDLE_INTERVAL}&limit={limit}"
+        )
+        now_ms = time.time() * 1000
+        candles = {}
+        for candle in data:
+            if len(candle) <= 6:
+                continue
+            close_time = int(candle[6])
+            price = float(candle[4])
+            if close_time <= now_ms and math.isfinite(price) and price > 0:
+                candles[close_time] = price
+        return candles or None
+    except Exception:
+        return None
+
+
+def align_historical_data(data_by_coin):
+    """Align markets to timestamps present in every supplied market."""
+    if not data_by_coin or any(not series for series in data_by_coin.values()):
+        return [], {}
+    common = sorted(set.intersection(*(set(series) for series in data_by_coin.values())))
+    aligned = {symbol: [series[ts] for ts in common]
+               for symbol, series in data_by_coin.items()}
+    return common, aligned
 
 def fetch_ngn_rate():
     try:
@@ -357,6 +389,34 @@ def run_backtest(seed=1, n=1500, drift=0.0, persist=0.97):
     return s
 
 
+
+
+def run_historical_backtest(limit=1000):
+    """Backtest on aligned, closed Binance 1-hour candles; never submits orders."""
+    raw = {symbol: fetch_historical_candles(symbol, limit) for symbol in COINS}
+    usable = {symbol: candles for symbol, candles in raw.items()
+              if candles and len(candles) >= SLOW + 2}
+    if len(usable) < MIN_MARKETS:
+        print(f"Historical data available for only {len(usable)}/{len(COINS)} markets; need at least {MIN_MARKETS}. Backtest skipped.")
+        return None
+    timestamps, aligned = align_historical_data(usable)
+    if len(timestamps) < SLOW + 2:
+        print(f"Only {len(timestamps)} common historical candles; need at least {SLOW + 2}. Backtest skipped.")
+        return None
+    rate = fetch_ngn_rate()
+    state = new_state(rate)
+    for index in range(SLOW + 2, len(timestamps)):
+        ts = datetime.fromtimestamp(timestamps[index] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        history = {symbol: values[:index + 1] for symbol, values in aligned.items()}
+        step(state, ts, history)
+    ending, closed_trades, max_drawdown = summary(state)
+    first = datetime.fromtimestamp(timestamps[0] / 1000, timezone.utc).strftime("%Y-%m-%d")
+    last = datetime.fromtimestamp(timestamps[-1] / 1000, timezone.utc).strftime("%Y-%m-%d")
+    print(f"BINANCE HISTORICAL ({len(aligned)} markets, {len(timestamps)} aligned hourly candles, {first} to {last})")
+    print(f"Ending virtual balance: ₦{ending:,.0f} | closed trades: {closed_trades} | max drawdown: {max_drawdown * 100:.1f}%")
+    make_dashboard(state, "BINANCE HISTORICAL BACKTEST (closed candles; not a prediction)")
+    return state
+
 def summary(s):
     e = s["equity_history"][-1]["ngn"]
     sells = [t for t in s["trades"] if t["side"] == "SELL"]
@@ -384,6 +444,8 @@ if __name__ == "__main__":
                   f"| worst dip {worst*100:.1f}% | avg trades {sum(r[1] for r in results)/20:.0f}")
         s = run_backtest(1, persist=0.0)
         make_dashboard(s, "SIMULATED demo on random prices (not real data)")
+    elif mode == "historical":
+        run_historical_backtest()
     elif mode == "report":
         s = load_state(NGN_PER_USDT)
         make_dashboard(s, "live paper trading")
